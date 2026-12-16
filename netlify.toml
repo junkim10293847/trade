@@ -1,0 +1,4 @@
+# 앱 기본 구조: Netlify 배포 설정 (화면 + 서버 쪽 함수)
+[build]
+  publish = "."
+  functions = "netlify/functions"
