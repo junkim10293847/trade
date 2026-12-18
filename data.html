@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>학습 데이터</title>
+<style>
+  :root { --bg:#f6f7f9; --card:#fff; --ink:#1d2433; --sub:#6b7385; --line:#e6e8ee; --up:#d6453d; --down:#2f6fdb; --acc:#1d2433; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#111418; --card:#1a1e24; --ink:#eef1f6; --sub:#98a1b3; --line:#2a303a; --acc:#eef1f6; } }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:15px/1.5 -apple-system, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif; }
+  header { padding:20px 16px 8px; display:flex; justify-content:space-between; align-items:center; }
+  h1 { font-size:20px; margin:0; }
+  a.back { color:var(--sub); text-decoration:none; font-size:14px; }
+  main { padding:0 16px 40px; max-width:720px; margin:0 auto; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:14px 16px; margin:12px 0; }
+  .card h2 { font-size:15px; margin:0 0 8px; }
+  .kpis { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; }
+  .kpi b { display:block; font-size:20px; }
+  .kpi span { color:var(--sub); font-size:12px; }
+  table { width:100%; border-collapse:collapse; font-size:14px; }
+  td, th { padding:6px 4px; border-bottom:1px solid var(--line); text-align:right; }
+  td:first-child, th:first-child { text-align:left; }
+  th { color:var(--sub); font-weight:500; font-size:12px; }
+  .up { color:var(--up); } .down { color:var(--down); }
+  .bar { height:6px; background:var(--line); border-radius:3px; overflow:hidden; margin-top:3px; }
+  .bar i { display:block; height:100%; }
+  button { width:100%; padding:14px; border-radius:12px; border:0; background:var(--acc); color:var(--bg); font-size:16px; font-weight:600; }
+  .muted { color:var(--sub); font-size:13px; }
+  .tabs { display:flex; gap:6px; overflow-x:auto; margin-bottom:8px; }
+  .tabs button { width:auto; padding:6px 12px; font-size:13px; font-weight:500; background:var(--line); color:var(--ink); border-radius:20px; white-space:nowrap; }
+  .tabs button.on { background:var(--acc); color:var(--bg); }
+</style>
+</head>
+<body>
+<header><h1>학습 데이터</h1><a class="back" href="./">← 어플</a></header>
+<main id="app"><div class="card muted">불러오는 중…</div></main>
+<script src="firebase-config.js"></script>
+<script type="module">
+const app = document.getElementById('app');
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const pct = v => v == null ? '-' : `<span class="${v > 0 ? 'up' : v < 0 ? 'down' : ''}">${v > 0 ? '+' : ''}${v.toFixed(2)}%</span>`;
+const won = v => v == null ? '-' : `<span class="${v > 0 ? 'up' : v < 0 ? 'down' : ''}">${v > 0 ? '+' : ''}${Math.round(v).toLocaleString()}원</span>`;
+
+if (!window.FIREBASE_CONFIG) {
+  app.innerHTML = `<div class="card"><h2>아직 Firebase 연결 전이에요</h2>
+  <p class="muted">Firebase 프로젝트를 만들고 설정값을 넣으면 여기서 매매·실험·탐색 기록이 날마다 쌓인 걸 볼 수 있어요.</p></div>`;
+} else {
+  const v = '10.12.2';
+  const { initializeApp } = await import(`https://www.gstatic.com/firebasejs/${v}/firebase-app.js`);
+  const { getAuth, GoogleAuthProvider, signInWithPopup, onAuthStateChanged, signOut } = await import(`https://www.gstatic.com/firebasejs/${v}/firebase-auth.js`);
+  const { getFirestore, doc, getDoc, collection, getDocs, query, orderBy, limit } = await import(`https://www.gstatic.com/firebasejs/${v}/firebase-firestore.js`);
+  const fb = initializeApp(window.FIREBASE_CONFIG);
+  const auth = getAuth(fb), db = getFirestore(fb);
+
+  onAuthStateChanged(auth, async user => {
+    if (!user) {
+      app.innerHTML = `<div class="card"><h2>로그인</h2><p class="muted">존박 구글 계정으로만 볼 수 있어요.</p><button id="login">구글로 로그인</button></div>`;
+      document.getElementById('login').onclick = () => signInWithPopup(auth, new GoogleAuthProvider());
+      return;
+    }
+    try {
+      const s = (await getDoc(doc(db, 'meta', 'summary'))).data() || {};
+      const days = (await getDocs(query(collection(db, 'daily'), orderBy('date', 'desc'), limit(10)))).docs.map(d => d.data());
+      render(s, days, user);
+    } catch (e) {
+      app.innerHTML = `<div class="card"><h2>읽을 권한이 없어요</h2><p class="muted">${esc(user.email)} 계정은 허용되지 않았어요.</p><button id="out">다른 계정으로</button></div>`;
+      document.getElementById('out').onclick = () => signOut(auth);
+    }
+  });
+
+  function table(obj, label) {
+    const rows = Object.entries(obj || {}).sort((a, b) => b[1].avg - a[1].avg);
+    if (!rows.length) return '<p class="muted">아직 기록이 없어요</p>';
+    const max = Math.max(...rows.map(r => Math.abs(r[1].avg)), 1);
+    return `<table><tr><th>${label}</th><th>건수</th><th>승률</th><th>평균</th></tr>` + rows.map(([k, x]) =>
+      `<tr><td>${esc(k)}<div class="bar"><i style="width:${Math.abs(x.avg) / max * 100}%;background:${x.avg >= 0 ? 'var(--up)' : 'var(--down)'}"></i></div></td><td>${x.n}</td><td>${x.win}%</td><td>${pct(x.avg)}</td></tr>`).join('') + '</table>';
+  }
+
+  function render(s, days, user) {
+    const tabs = { groups: '실험·탐색별', by_day: '오늘 상승률', by_vr: '거래 속도', by_hour: '매수 시각', by_sector: '업종' };
+    app.innerHTML = `
+      <div class="card kpis">
+        <div class="kpi"><b>${(s.samples || 0).toLocaleString()}</b><span>쌓인 표본</span></div>
+        <div class="kpi"><b>${(s.trades || 0).toLocaleString()}</b><span>실제 매매</span></div>
+        <div class="kpi"><b>v${esc(s.version || '-')}</b><span>${esc((s.updated || '').slice(5, 16).replace('T', ' '))}</span></div>
+      </div>
+      <div class="card"><h2>어떤 조건이 올랐나</h2><p class="muted">마감된 기록, 추적 매도 기준 평균 수익률</p>
+        <div class="tabs">${Object.entries(tabs).map(([k, t], i) => `<button data-k="${k}" class="${i ? '' : 'on'}">${t}</button>`).join('')}</div>
+        <div id="tbl">${table(s.groups, '구분')}</div></div>
+      <div class="card"><h2>최근 하루 성적</h2>
+        <table><tr><th>날짜</th><th>실현</th><th>매도</th><th>코스피</th></tr>${days.map(d =>
+          `<tr><td>${esc(d.date.slice(5))}</td><td>${won(d.realized)}</td><td>${d.sells || 0}건</td><td>${pct(d.kospi)}</td></tr>`).join('')}</table></div>
+      <p class="muted" style="text-align:center">${esc(user.email)}</p>`;
+    app.querySelectorAll('.tabs button').forEach(b => b.onclick = () => {
+      app.querySelectorAll('.tabs button').forEach(x => x.classList.toggle('on', x === b));
+      document.getElementById('tbl').innerHTML = table(s[b.dataset.k], tabs[b.dataset.k]);
+    });
+  }
+}
+</script>
+</body>
+</html>

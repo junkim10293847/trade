@@ -1,0 +1,13 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{db}/documents {
+    // 기본은 전부 막는다
+    match /{doc=**} { allow read, write: if false; }
+    // 학습 데이터: 존박 구글 계정만 읽기. 쓰기는 봇(서비스 계정, 규칙을 거치지 않음)만
+    match /{col}/{id} {
+      allow read: if col in ['trades', 'samples', 'daily', 'lessons', 'meta']
+                  && request.auth != null
+                  && request.auth.token.email == 'OWNER_EMAIL';
+    }
+  }
+}
