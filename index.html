@@ -1156,20 +1156,25 @@ function marketView(m){
 function reviewView(r){
   const box = $("rv"); if(!box) return;
   box.hidden = !r || !(r.items||[]).length && !(r.notes||[]).length; if(box.hidden) return;
-  const t = r.updated ? new Date(r.updated).toLocaleString("ko-KR",{month:"numeric",day:"numeric",hour:"2-digit",minute:"2-digit"}) : "";
-  const open = (r.items||[]).filter(i=>i.status==="open").length;
+  const t = r.updated ? new Date(String(r.updated).replace(" ","T")).toLocaleString("ko-KR",{month:"numeric",day:"numeric",hour:"2-digit",minute:"2-digit"}) : "";
+  const items = r.items||[], openIt = items.filter(i=>i.status==="open"), done = items.filter(i=>i.status!=="open");
+  let more = false; try{ more = localStorage.getItem("rv_more")==="1" }catch(e){}
   const tag = st => `<span class="tag ${st==="승인"||st==="반영"?"good":st==="반대"?"bad":""}">${esc(st==="open"?"검토 대기":st)}</span>`;
-  box.innerHTML = `<div class="mk-top"><b>검토${open?` · ${open}건 대기`:""}</b><span class="t">${t}</span></div>
-    ${r.summary?`<p class="sub">${esc(r.summary)}</p>`:""}
-    ${(r.items||[]).map(i=>`<div class="wk-it"><div class="wk-h"><b>${esc(i.title)}</b>${tag(i.status)}</div>
+  const row = i => `<div class="wk-it"><div class="wk-h"><b>${esc(i.title)}</b>${tag(i.status)}</div>
       <div class="sub">${esc(i.why||"")}${i.version?` · v${i.version}`:""}</div>
-      ${i.status==="open"?`<div class="rv-b"><button class="chip" data-rv="${i.id}" data-st="승인">승인</button><button class="chip" data-rv="${i.id}" data-st="보류">보류</button><button class="chip" data-rv="${i.id}" data-st="반대">반대</button></div>`:""}</div>`).join("")}
-    ${(r.notes||[]).slice(-4).map(n=>`<div class="sub"><b>${esc(n.from)}</b> ${esc(n.text)} <span>${esc(md(n.at))}</span></div>`).join("")}
-    <div class="rv-n"><input id="rvNote" placeholder="Claude에게 한마디 (다음 리뷰 때 답해요)" maxlength="300"><button class="chip" id="rvSend">남기기</button></div>`;
+      ${i.status==="open"?`<div class="rv-b"><button class="chip" data-rv="${i.id}" data-st="승인">승인</button><button class="chip" data-rv="${i.id}" data-st="보류">보류</button><button class="chip" data-rv="${i.id}" data-st="반대">반대</button></div>`:""}</div>`;
+  // 화면을 짧게: 요약 + 결정 기다리는 항목만 보이고, 지난 결정·메모는 접어 둔다
+  box.innerHTML = `<div class="mk-top"><b>검토${openIt.length?` · ${openIt.length}건 대기`:""}</b><span class="t">${t}</span></div>
+    ${r.summary?`<p class="sub">${esc(r.summary)}</p>`:""}
+    ${openIt.map(row).join("")}
+    ${done.length||(r.notes||[]).length?`<button class="chip" id="rvMore">${more?"접기 ▴":`지난 결정 ${done.length}건 · 메모 보기 ▾`}</button>`:""}
+    ${more?done.slice().reverse().map(row).join("")+(r.notes||[]).slice(-3).map(n=>`<div class="sub"><b>${esc(n.from)}</b> ${esc(n.text)} <span>${esc(md(n.at))}</span></div>`).join("")
+      +`<div class="rv-n"><input id="rvNote" placeholder="Claude에게 한마디 (다음 리뷰 때 답해요)" maxlength="300"><button class="chip" id="rvSend">남기기</button></div>`:""}`;
+  const mb = $("rvMore"); if(mb) mb.onclick = () => { try{ localStorage.setItem("rv_more", more?"0":"1") }catch(e){} reviewView(r) };
   box.querySelectorAll("[data-rv]").forEach(b=>b.onclick=()=>guarded(()=>reviewSave(x=>{
     const it=(x.items||[]).find(i=>i.id===b.dataset.rv); if(it){ it.status=b.dataset.st; it.decided_at=new Date().toISOString() }
   }, `검토: ${b.dataset.st}`)));
-  $("rvSend").onclick=()=>{ const v=$("rvNote").value.trim(); if(!v) return;
+  if($("rvSend")) $("rvSend").onclick=()=>{ const v=$("rvNote").value.trim(); if(!v) return;
     guarded(()=>reviewSave(x=>{ (x.notes=x.notes||[]).push({from:"존박", text:v, at:new Date().toISOString()}) }, "검토: 한마디")) };
 }
 async function reviewSave(change, msg){
