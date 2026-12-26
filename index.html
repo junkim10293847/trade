@@ -870,9 +870,9 @@ async function load(){
   $("sample").hidden = true;
   try{
     const [plan,status,log,market,answers,weekend,reviews] = await Promise.all([getFile("plan.json"),getFile("status.json"),getFile("log.md"),getFile("market.json").catch(()=>null),getFile("answers.json").catch(()=>null),getFile("weekend.json").catch(()=>null),getFile("reviews.json").catch(()=>null)]);
-    data = { plan: JSON.parse(plan||"{}"), status: status?JSON.parse(status):null, log: log||"", market: market?JSON.parse(market):null, answers: answers?JSON.parse(answers):null, weekend: weekend?JSON.parse(weekend):null, reviews: reviews?JSON.parse(reviews):null };
+    data = { plan: JSON.parse(plan||"{}"), status: status?JSON.parse(status):null, log: log||"", market: market?JSON.parse(market):null, answers: answers?JSON.parse(answers):null, weekend: weekend?JSON.parse(weekend):null, reviews: reviews?JSON.parse(reviews):(data&&data!==SAMPLE?data.reviews:null) };  // 검토 카드를 잠깐 못 불러와도 지난 내용을 그대로 보여 줌 (깜빡임 방지)
     render();
-  }catch(e){ toast(e.message); data = SAMPLE; $("sample").hidden=false; render() }
+  }catch(e){ toast(e.message); if(data && data!==SAMPLE) return; data = SAMPLE; $("sample").hidden=false; render() }  // 이미 보던 화면이 있으면 예시 화면으로 바꾸지 않음
 }
 
 /* ---------- 화면 ---------- */
