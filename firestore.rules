@@ -1,13 +1,23 @@
 rules_version = '2';
 service cloud.firestore {
-  match /databases/{db}/documents {
-    // 기본은 전부 막는다
-    match /{doc=**} { allow read, write: if false; }
-    // 학습 데이터: 존박 구글 계정만 읽기. 쓰기는 봇(서비스 계정, 규칙을 거치지 않음)만
-    match /{col}/{id} {
-      allow read: if col in ['trades', 'samples', 'daily', 'lessons', 'meta']
-                  && request.auth != null
-                  && request.auth.token.email == 'OWNER_EMAIL';
+  match /databases/{database}/documents {
+
+    // 존박 구글 계정만 통과 (따옴표 안 이메일을 존박 주소로 바꿔서 게시)
+    function isOwner() {
+      return request.auth != null
+        && request.auth.token.email == '여기에_구글이메일'
+        && request.auth.token.email_verified == true;
+    }
+
+    // 모든 기록: 존박만 읽기, 화면에서 쓰기 금지 (봇은 서비스 계정 키로 씀)
+    match /{document=**} {
+      allow read: if isOwner();
+      allow write: if false;
+    }
+
+    // 검토 카드: 존박이 어플에서 승인·보류·반대·메모 남기기
+    match /reviews/{id} {
+      allow write: if isOwner();
     }
   }
 }
