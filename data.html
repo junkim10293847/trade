@@ -64,7 +64,10 @@ if (!window.FIREBASE_CONFIG) {
       const days = (await getDocs(query(collection(db, 'daily'), orderBy('date', 'desc'), limit(10)))).docs.map(d => d.data());
       render(s, days, user);
     } catch (e) {
-      app.innerHTML = `<div class="card"><h2>읽을 권한이 없어요</h2><p class="muted">${esc(user.email)} 계정은 허용되지 않았어요.</p><button id="out">다른 계정으로</button></div>`;
+      const denied = String(e && e.code || '').includes('permission');
+      app.innerHTML = denied
+        ? `<div class="card"><h2>읽을 권한이 없어요</h2><p class="muted">${esc(user.email)} 계정은 허용되지 않았어요. Firestore 규칙의 이메일과 같은지 확인해 주세요.</p><button id="out">다른 계정으로</button></div>`
+        : `<div class="card"><h2>불러오지 못했어요</h2><p class="muted">${esc(String(e && (e.code || e.message) || e))}</p><button id="out">다른 계정으로</button></div>`;
       document.getElementById('out').onclick = () => signOut(auth);
     }
   });
